@@ -1,0 +1,154 @@
+{
+  "title": "Kafka Redis Flow — 10k Burst & Autoscale",
+  "uid": "kafka-redis-flow",
+  "tags": ["kafka", "redis", "autoscale", "10k-burst"],
+  "timezone": "browser",
+  "refresh": "5s",
+  "time": { "from": "now-15m", "to": "now" },
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Kafka Backlog (messages waiting)",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "job:kafka_lag:sum", "refId": "A" }],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 200 },
+              { "color": "red", "value": 1000 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Avg Capacity Utilization",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "job:capacity_utilization:avg", "refId": "A" }],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 0.75 },
+              { "color": "red", "value": 0.9 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Total In-Flight Orders",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "job:orders_in_flight:sum", "refId": "A" }],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 80 },
+              { "color": "red", "value": 100 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Cluster Processing Capacity (slots)",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "job:total_processing_capacity:sum", "refId": "A" }],
+      "description": "Each worker pod = 100 concurrent slots. More pods = higher capacity."
+    },
+    {
+      "type": "timeseries",
+      "title": "10k Burst: Lag vs Throughput",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "job:kafka_lag:sum", "legendFormat": "kafka backlog", "refId": "A" },
+        { "expr": "job:processing_throughput:rate5m", "legendFormat": "orders/sec processed", "refId": "B" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Per-Pod Capacity (100 slot limit)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "capacity_utilization_ratio", "legendFormat": "{{instance}} util", "refId": "A" },
+        { "expr": "orders_in_flight", "legendFormat": "{{instance}} in flight", "refId": "B" }
+      ],
+      "fieldConfig": { "defaults": { "max": 100 } }
+    },
+    {
+      "type": "timeseries",
+      "title": "Burst Orders Published",
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "increase(burst_orders_published_total[1m])", "legendFormat": "burst/min", "refId": "A" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Backpressure Events",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "rate(orders_waiting_for_processing_slot_total[1m])", "legendFormat": "{{instance}}", "refId": "A" }
+      ],
+      "description": "When all 100 slots are full, consumer waits — Kafka holds the rest."
+    },
+    {
+      "type": "timeseries",
+      "title": "Processing Latency p95",
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 18 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(order_processing_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p95",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "type": "timeseries",
+      "title": "Service Health",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 18 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "service_health", "legendFormat": "{{component}}", "refId": "A" }
+      ]
+    },
+    {
+      "type": "logs",
+      "title": "Backpressure & Burst Logs",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 24 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        {
+          "expr": "{container=~\".*order-processor.*\"} |~ \"burst|backpressure|autoscale|ON-CALL\"",
+          "refId": "A"
+        }
+      ]
+    }
+  ],
+  "schemaVersion": 39,
+  "version": 2
+}

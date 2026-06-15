@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: order-processor-config
+  namespace: kafka-redis-flow
+data:
+  KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+  REDIS_URL: "redis://redis:6379/0"
+  ORDER_TOPIC: "orders"
+  CONSUMER_GROUP: "order-processor-group"
+  MAX_CONCURRENT_ORDERS: "100"
+  PROCESSING_DELAY_SECONDS: "0.15"
+  ENABLE_STEADY_PRODUCER: "false"

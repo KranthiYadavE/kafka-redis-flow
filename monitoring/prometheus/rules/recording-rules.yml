@@ -1,0 +1,20 @@
+groups:
+  - name: capacity-recording
+    interval: 15s
+    rules:
+      - record: job:kafka_lag:sum
+        expr: |
+          sum(kafka_consumergroup_lag{consumergroup="order-processor-group"})
+          or sum(kafka_consumer_lag_estimate)
+
+      - record: job:capacity_utilization:avg
+        expr: avg(capacity_utilization_ratio)
+
+      - record: job:orders_in_flight:sum
+        expr: sum(orders_in_flight)
+
+      - record: job:processing_throughput:rate5m
+        expr: sum(rate(orders_consumed_total{status="success"}[5m]))
+
+      - record: job:total_processing_capacity:sum
+        expr: sum(max_concurrent_orders)

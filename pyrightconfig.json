@@ -1,0 +1,12 @@
+{
+  "include": [
+    "services/order-processor/app",
+    "services/alert-receiver/app",
+    "services/autoscaler"
+  ],
+  "extraPaths": ["services/order-processor"],
+  "venvPath": "services/order-processor",
+  "venv": ".venv",
+  "typeCheckingMode": "basic",
+  "reportPrivateImportUsage": "none"
+}

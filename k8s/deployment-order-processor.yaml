@@ -1,0 +1,112 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-processor-api
+  namespace: kafka-redis-flow
+  labels:
+    app: order-processor-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: order-processor-api
+  template:
+    metadata:
+      labels:
+        app: order-processor-api
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+    spec:
+      containers:
+        - name: order-processor
+          image: order-processor:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: order-processor-config
+          env:
+            - name: SERVICE_MODE
+              value: api
+            - name: INSTANCE_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-processor-api
+  namespace: kafka-redis-flow
+spec:
+  selector:
+    app: order-processor-api
+  ports:
+    - port: 8000
+      targetPort: 8000
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-processor-worker
+  namespace: kafka-redis-flow
+  labels:
+    app: order-processor-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: order-processor-worker
+  template:
+    metadata:
+      labels:
+        app: order-processor-worker
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+    spec:
+      containers:
+        - name: order-processor
+          image: order-processor:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: order-processor-config
+          env:
+            - name: SERVICE_MODE
+              value: worker
+            - name: INSTANCE_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          resources:
+            requests:
+              cpu: 300m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-processor-worker
+  namespace: kafka-redis-flow
+spec:
+  selector:
+    app: order-processor-worker
+  ports:
+    - port: 8000
+      targetPort: 8000

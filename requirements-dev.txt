@@ -1,0 +1,3 @@
+-r services/order-processor/requirements.txt
+-r services/alert-receiver/requirements.txt
+-r services/autoscaler/requirements.txt

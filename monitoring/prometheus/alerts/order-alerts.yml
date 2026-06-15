@@ -1,0 +1,106 @@
+groups:
+  - name: order-processor-alerts
+    rules:
+      - alert: TrafficBurstDetected
+        expr: increase(burst_orders_published_total[2m]) > 1000
+        for: 0m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Large traffic burst detected (10k scenario)"
+          description: "More than 1000 burst orders published in 2 minutes. Kafka is buffering; workers may need scale-up."
+          runbook_url: "http://localhost:3000/d/kafka-redis-flow"
+
+      - alert: WorkerCapacitySaturated
+        expr: job:capacity_utilization:avg > 0.85
+        for: 1m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Workers above 85% capacity (100 concurrent slots filling up)"
+          description: "Python pods are near max concurrent order limit. Kafka lag will grow if traffic continues."
+          runbook_url: "http://localhost:3000/d/kafka-redis-flow"
+
+      - alert: KafkaConsumerLagHigh
+        expr: job:kafka_lag:sum > 200
+        for: 1m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Kafka backlog growing — scale workers"
+          description: "Lag > 200 messages. Each pod handles 100 concurrent orders; add worker pods via autoscaler/HPA."
+          runbook_url: "http://localhost:3000/d/kafka-redis-flow"
+
+      - alert: ScaleUpRequired
+        expr: job:kafka_lag:sum > 500 and job:capacity_utilization:avg > 0.7
+        for: 2m
+        labels:
+          severity: critical
+          team: oncall
+        annotations:
+          summary: "SCALE UP: 10k burst overwhelming current pods"
+          description: "High lag AND high utilization — autoscaler/HPA should add pods. Check autoscaler logs."
+          runbook_url: "http://localhost:3000/d/kafka-redis-flow"
+
+      - alert: HighOrderProcessingLatency
+        expr: histogram_quantile(0.95, sum(rate(order_processing_seconds_bucket[5m])) by (le)) > 1.0
+        for: 2m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Order processing p95 latency is high"
+          description: "Processing slowed — likely saturation or Redis pressure."
+
+      - alert: OrderProcessingErrors
+        expr: sum(rate(orders_consumed_total{status="error"}[5m])) > 0.05
+        for: 1m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Order consumer errors detected"
+          description: "Error rate on order consumption is elevated."
+
+      - alert: RedisDown
+        expr: min(service_health{component="redis"}) == 0
+        for: 1m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Redis connection unhealthy"
+          description: "Order processor cannot reach Redis."
+
+      - alert: SimulatedProductionFailure
+        expr: service_health{component="simulated_failure"} == 0
+        for: 30s
+        labels:
+          severity: warning
+          team: oncall
+        annotations:
+          summary: "Simulated failure triggered (demo alert)"
+          description: "POST /simulate/error was called."
+
+  - name: infrastructure-alerts
+    rules:
+      - alert: RedisMemoryHigh
+        expr: redis_memory_used_bytes / redis_memory_max_bytes > 0.85
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Redis memory usage above 85%"
+
+      - alert: KafkaBrokerDown
+        expr: kafka_brokers < 1
+        for: 1m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "No Kafka brokers available"
